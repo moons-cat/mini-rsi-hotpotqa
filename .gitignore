@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+.venv/
+.deps/
+__pycache__/
+.pytest_cache/
+data/
+reports/
+outputs/
+*.parquet
+*.jsonl
+*.zip
+*.log

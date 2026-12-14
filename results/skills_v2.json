@@ -1,0 +1,12 @@
+[
+  {
+    "id": "S001",
+    "name": "Concise Entity QA",
+    "description": "Answer multi-hop document questions with minimal, precise entity strings.",
+    "instructions": {
+      "locate": "Read the primary entity page first, then follow links to linked entities for missing details.",
+      "check": "Copy the entity's full name exactly as stated in the source, including middle names or surnames.",
+      "submit": "Return just the entity name or number, no extra words, dates, or reasoning sentences."
+    }
+  }
+]

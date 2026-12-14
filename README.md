@@ -1,0 +1,66 @@
+# Mini-RSI 多跳问答实验
+
+使用一个 OpenAI 兼容模型、三个逻辑角色和一条可局部修订的文本 Skill，检验外部经验能否改善 HotpotQA Distractor 问答。Python 3.11，CPU 客户端，不训练模型。
+
+## 先核查实验结果
+
+[样本选择清单](selection.json)记录数据版本、分组顺序、ID、原始文件和抽样结果的 SHA-256。仓库不包含问题正文、文档、标准答案、逐题预测、模型原始响应或密钥。教师可直接查看[汇总指标](results/metrics.json)、[逐题配对差值](results/paired.json)和[快照校验值](results/frozen.json)。差值文件只含题目编号和指标变化。
+
+|冻结版本|EM %|F1 %|支持文档召回 %|完整覆盖 %|
+|---|---:|---:|---:|---:|
+|V0 空库|44|59.73|73|50|
+|V1 首次提炼|59|73.43|79|61|
+|V2 局部更新|61|73.36|81|65|
+|V3 最终版本|60|73.88|82|66|
+
+![各版本成绩](results/curve.png)
+
+V3 与 V0 对比，20 题由错转对、4 题由对转错，EM 净增 16 个百分点，配对 95% 区间为 [7, 25]，双侧精确 McNemar p=0.00154。F1 提高 14.15 个百分点，区间为 [6.88, 21.70]。V3 与 V1 对比，EM 仅提高 1 个百分点，区间为 [-4, 6]。一次学习过程支持相对空库的改善，尚不足以说明多轮修订有稳定的额外收益。
+
+首次提炼创建 [S001](results/skills_v1.json)。第二轮仅修改 [check](results/skills_v2.json)，要求核对完整姓名。第三轮保留原文，[V3](results/skills_v3.json) 和 V2 的哈希相同。两次独立推理的分数差不能解释为第三轮学习增益。
+
+## 环境与快速检查
+
+在仓库根目录执行。建议使用全新 Python 3.11 虚拟环境。
+
+~~~bash
+python -m venv .venv
+# Windows PowerShell 执行 .\.venv\Scripts\Activate.ps1
+# Linux 或 macOS 执行 source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pytest -q -k published
+~~~
+
+最后一条命令只核查已提交的快照、配对差值、汇总与检验值，无需数据和模型。由于没有发布完整轨迹，无法仅凭这些文件验证每个预测的原文。
+
+## 恢复选定样本
+
+~~~bash
+python main.py --mode prepare
+python -m pytest -q
+python main.py --mode mock
+~~~
+
+prepare 从 [HotpotQA 固定版本](https://huggingface.co/datasets/hotpotqa/hotpot_qa/tree/1908d6afbbead072334abe2965f91bd2709910ab/distractor) 下载三个 Parquet 文件（约 359 MB），也可预先将原文件放在 data/ 中。文件名使用清单 hashes 下各路径的最后一段。先校验原文件，再按选择清单的原始 ID 和顺序提取记录，复核五个分组的哈希。生成的 data/expanded/ 与运行产物 outputs/ 均由 Git 忽略。可直接调用 python -c "import data; data.prepare()" 查看下载或校验异常详情。
+
+本次清单沿用 seed 42，以原始编号排序后按类型分层抽样。原三个训练批次各 10 题，每批增加 14 道 bridge 和 6 道 comparison，最终每轮 21+9，共 90 题。validation 排除先前的 40 题，另取 70+30 共 100 题。额外 2 道 train 题仅供 smoke。正式运行按清单复现，不重新随机抽取。Mock 不调用模型。重放测试仅在本机已有完整正式运行日志时执行，否则跳过。
+
+## 真实运行
+
+复制 .env.example 为 .env，填写 API_BASE_URL（含 /v1）、API_KEY 和 MODEL_NAME。原实验使用 Qwen4-35B-A3B 的 Q4 量化权重，服务标识 qwen4-35b-a3b-ud-q4_k_xl。模型服务需支持 Chat Completions 和 Learner 的严格 JSON Schema。示例为本机无密钥服务，只有在可信内网才应显式启用 ALLOW_LOCAL_HTTP=1。使用 HTTPS 时填写密钥并关闭该选项。系统环境变量优先。仓库不提供推理服务、内网地址或模型权重。
+
+~~~bash
+python main.py --mode smoke --max-api-calls 20
+python main.py --mode run --rounds 3 --max-api-calls 2500
+~~~
+
+Smoke 可选。正式命令独立从空库开始，完成 90 次学习任务和四组各 100 次独立评估。重新运行会消耗模型资源。原实验使用 1,721 次请求、572,331 tokens，温度为零，仍可能发生推理差异。新运行的指标、图表和报告位于 outputs/ 下的独立目录，另写 reports/technical_report.md。results/ 始终保留原实验结果。
+
+## 方法与代码
+
+- data.py 恢复官方样本，提供题内只读工具和[官方答案评分规则](https://github.com/hotpotqa/hotpot/blob/master/hotpot_evaluate_v1.py)。支持文档召回按题计算读到的支持标题比例再平均，完整覆盖统计读全的题目比例，重复读取只计一次。
+- agent.py 实现选择、执行、提炼。选择器可拒选，每题最多读取三次。提炼者每轮接收 30 题的紧凑轨迹、答案差异与文档召回率。后续仅允许替换 locate、check、submit 中的一段。窗口总长 32,768 tokens，输出分别预留 64、256、2,048，模板另留 2,048，超预算时分级压缩学习摘要。
+- main.py 冻结全部版本后才测试，不使用测试反馈更新经验。V3 分别减 V0 和 V1，按两种题型配对 Bootstrap 10,000 次，种子 42，取 95% 百分位区间。EM 和完整覆盖另算双侧精确 McNemar，未做多重比较校正。
+- test_mini_rsi.py 检查输入隔离、预算、局部更新、证据评分、快照、统计和本地重放。
+
+本仓库为教学复现版，数据准备改用固定清单，内网地址改为环境配置，运行报告不依赖旧报告模板。数据来源为 [Yang 等，HotpotQA，2018](https://arxiv.org/abs/1809.09600)，数据遵循 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。

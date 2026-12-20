@@ -1,4 +1,4 @@
 * text=auto eol=lf
 *.png binary
-results/*.json -text
+reference_results/*.json -text
 selection.json -text

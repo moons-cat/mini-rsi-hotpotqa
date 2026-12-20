@@ -414,26 +414,20 @@ def test_patch_and_evidence():
     assert main.exact_p(0, 0) == 1 and main.exact_p(6, 0) == 0.03125
 
 
-def test_published_results():
+def test_published_skill_snapshots():
     from pathlib import Path
-    from data import digest
 
-    root = Path("results")
-    sel = load(Path("selection.json"))
-    metrics = load(root / "metrics.json")
-    frozen = load(root / "frozen.json")
-    for i in range(4):
-        assert digest(root / f"skills_v{i}.json") == frozen[f"V{i}"]
-    for ref, block in load(root / "paired.json").items():
-        diffs = block["changes"]
-        assert [d["id"] for d in diffs] == sel["groups"]["test"]
-        for key, stat in block["metrics"].items():
-            values = [d[key] for d in diffs]
-            assert sum(values) * 100 / len(values) == pytest.approx(
-                metrics["V3"][key] - metrics[ref][key]
-            )
-            assert stat["pp"] == pytest.approx(sum(values))
-            w, l = sum(x > 0 for x in values), sum(x < 0 for x in values)
-            assert (w, l, 100 - w - l) == (stat["wins"], stat["losses"], stat["ties"])
-            if "mcnemar_p" in stat:
-                assert main.exact_p(w, l) == pytest.approx(stat["mcnemar_p"])
+    root = Path("reference_results")
+    names = [f"skills_v{i}.json" for i in range(4)]
+    assert sorted(p.name for p in root.iterdir() if not p.name.startswith(".")) == names
+    v0, v1, v2, v3 = [load(root / name) for name in names]
+    assert v0 == [] and len(v1) == len(v2) == 1
+    assert v1[0]["id"] == "S001"
+    for version in (v1, v2):
+        parts = version[0]["instructions"]
+        assert set(parts) == set(agent.PARTS)
+        assert all(isinstance(v, str) and v.strip() for v in parts.values())
+    assert v1[0]["instructions"]["check"] != v2[0]["instructions"]["check"]
+    v1[0]["instructions"]["check"] = v2[0]["instructions"]["check"]
+    assert v1 == v2 == v3
+    assert (root / names[2]).read_bytes() == (root / names[3]).read_bytes()

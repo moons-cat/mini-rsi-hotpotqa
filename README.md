@@ -43,7 +43,7 @@ python main.py --mode mock
 
 prepare 从 [HotpotQA 固定版本](https://huggingface.co/datasets/hotpotqa/hotpot_qa/tree/1908d6afbbead072334abe2965f91bd2709910ab/distractor) 下载三个 Parquet 文件（约 359 MB），也可预先将原文件放在 data/ 中。文件名使用清单 hashes 下各路径的最后一段。先校验原文件，再按选择清单的原始 ID 和顺序提取记录，复核五个分组的哈希。生成的 data/expanded/ 与运行产物 outputs/ 均由 Git 忽略。可直接调用 python -c "import data; data.prepare()" 查看下载或校验异常详情。
 
-本次清单沿用 seed 42，以原始编号排序后按类型分层抽样。原三个训练批次各 10 题，每批增加 14 道 bridge 和 6 道 comparison，最终每轮 21+9，共 90 题。validation 排除先前的 40 题，另取 70+30 共 100 题。额外 2 道 train 题仅供 smoke。正式运行按清单复现，不重新随机抽取。Mock 不调用模型。重放测试仅在本机已有完整正式运行日志时执行，否则跳过。
+本次清单沿用 seed 42，以原始编号排序后按类型分层抽样。原三个训练批次各 10 题，每批增加 14 道 bridge 和 6 道 comparison，最终每轮 21+9，共 90 题。validation 排除先前的 40 题，另取 70+30 共 100 题。额外 2 道 train 题仅供 smoke。正式运行按清单复现，不重新随机抽取。Mock 响应由 test_mini_rsi.py 提供，离线运行需要 pytest，不调用模型。重放测试仅在本机已有完整正式运行日志时执行，否则跳过。
 
 ## 真实运行
 
@@ -51,10 +51,12 @@ prepare 从 [HotpotQA 固定版本](https://huggingface.co/datasets/hotpotqa/hot
 
 ~~~bash
 python main.py --mode smoke --max-api-calls 20
-python main.py --mode run --rounds 3 --max-api-calls 2500
+python main.py --mode run --max-api-calls 2500
 ~~~
 
-Smoke 可选。正式命令独立从空库开始，完成 90 次学习任务和四组各 100 次独立评估。重新运行会消耗模型资源。原实验使用 1,721 次请求、572,331 tokens，温度为零，仍可能发生推理差异。新运行的指标、图表和运行记录位于 outputs/ 下的独立目录。results/ 始终保留原实验结果。
+Smoke 可选。正式命令固定学习三轮，从空库开始，完成 90 次学习任务和四组各 100 次独立评估。重新运行会消耗模型资源。原实验使用 1,721 次请求、572,331 tokens，温度为零，仍可能发生推理差异。新运行的指标、配对统计、四版技能快照和运行记录位于 outputs/ 下的独立目录。results/ 始终保留原实验结果。
+
+若正式运行因临时网络或服务错误中断，可在原命令末尾追加 `--resume-from outputs/RUN_原批次名`。保持样本、模型、提示词和调用上限等配置一致。恢复时写入新目录，旧调用计入预算。
 
 ## 方法与代码
 

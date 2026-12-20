@@ -80,41 +80,6 @@ def paired(records):
     return result
 
 
-def figures(folder, m):
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    for bar, labels, name in [
-        (False, ["V0", "V1", "V2", "V3"], "curve"),
-        (True, ["V0", "V1", "V3"], "comparison"),
-    ]:
-        fig, ax = plt.subplots(figsize=(7, 4))
-        for key, offset, color in [("em", -0.18, "#175574"), ("f1", 0.18, "#dc7937")]:
-            y = [m[k][key] for k in labels]
-            if bar:
-                ax.bar(
-                    [i + offset for i in range(3)],
-                    y,
-                    0.36,
-                    label=key.upper(),
-                    color=color,
-                )
-            else:
-                ax.plot(range(4), y, "o-", label=key.upper(), color=color)
-        ax.set_xticks(range(len(labels)), labels)
-        ax.set(
-            ylim=(0, 105),
-            ylabel="Score (%)",
-            title="HotpotQA Distractor | validation subset (n=100)",
-        )
-        ax.legend(ncol=2)
-        fig.tight_layout()
-        fig.savefig(folder / (name + ".png"), dpi=160)
-        plt.close(fig)
-
-
 def run(mode, limit, root=OUT, resume=None):
     folder = root / (mode.upper() + "_" + datetime.now().strftime("%Y%m%d_%H%M%S_%f"))
     folder.mkdir(parents=True)
@@ -148,7 +113,6 @@ def run(mode, limit, root=OUT, resume=None):
 
         def snapshot(i, lib):
             save(folder / f"skills_v{i}.json", lib)
-            save(folder / "skills.json", lib)
 
         def batch(k, lib, rows):
             start = len(call.calls)
@@ -203,8 +167,6 @@ def run(mode, limit, root=OUT, resume=None):
             save(folder / "paired.json", paired(records))
         m["total"] = usage(call.calls)
         save(folder / "metrics.json", m)
-        if mode == "run":
-            figures(folder, m)
         config["status"] = "complete"
     except Exception as e:
         config["error"] = (
@@ -232,7 +194,6 @@ if __name__ == "__main__":
     load_dotenv(".env")
     p = argparse.ArgumentParser()
     p.add_argument("--mode", choices=["prepare", "mock", "smoke", "run"], required=True)
-    p.add_argument("--rounds", type=int, choices=[3], default=3)
     p.add_argument("--max-api-calls", type=int)
     p.add_argument("--resume-from", type=Path)
     args = p.parse_args()

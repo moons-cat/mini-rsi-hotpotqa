@@ -214,36 +214,6 @@ def learn(call, lib, records):
     return result("updated", new, list(PARTS))
 
 
-def mock(role, p):
-    if role == "learner":
-        return json.dumps(
-            {
-                "skills": [
-                    dict(
-                        id="S001",
-                        name="MOCK",
-                        description="MOCK",
-                        instructions={
-                            k: (
-                                "KEEP"
-                                if p["library"] and k != "check"
-                                else "MOCK " + str(len(str(p["library"])))
-                            )
-                            for k in PARTS
-                        },
-                    )
-                ]
-            }
-        )
-    if role == "selector":
-        return '{"skill_id":"S001"}'
-    return json.dumps(
-        dict(action="read", title=p["titles"][0])
-        if p["turn"] == 1
-        else dict(action="finish", answer="MOCK")
-    )
-
-
 def messages_for(role, payload):
     # Conservative byte budget for the byte-level tokenizer. Never truncate a tool read.
     def encode(x):
@@ -290,6 +260,9 @@ def messages_for(role, payload):
 
 def client(folder, mode, limit, config, resume=None):
     fake = mode == "mock"
+    if fake:
+        from test_mini_rsi import mock
+
     base = os.getenv("API_BASE_URL", "").rstrip("/") if not fake else ""
     key = os.getenv("API_KEY", "").strip()
     model = os.getenv("MODEL_NAME", "") if not fake else "MOCK"
@@ -339,9 +312,6 @@ def client(folder, mode, limit, config, resume=None):
 
     if resume is not None:
         old = json.loads((resume / "config.json").read_text(encoding="utf8"))
-        reuse = (resume / "interruption.json").exists() and not (
-            resume / "frozen.json"
-        ).exists()
         for keyname in (
             "mode",
             "model",
@@ -355,29 +325,13 @@ def client(folder, mode, limit, config, resume=None):
             "temperature",
             "limit",
         ):
-            if reuse and keyname in {"prompts", "learner_format", "limit"}:
-                continue
             if config.get(keyname) != old.get(keyname):
                 raise ValueError("protocol changed")
-        if not reuse and old.get("error") != "infrastructure_error":
+        if old.get("error") != "infrastructure_error":
             raise ValueError("only interrupted runs may resume")
         prefix = (resume / "calls.jsonl").read_text(encoding="utf8")
         calls.extend(json.loads(line) for line in prefix.splitlines())
-        if reuse:
-            if old["prompts"]["executor"] != PROMPTS["executor"] or any(
-                c["group"].startswith("V") for c in calls
-            ):
-                raise ValueError("cannot reuse a different executor or a tested run")
-            stop = next(i for i, c in enumerate(calls) if c["role"] == "learner")
-            calls = calls[:stop]
-            if not 0 < stop <= limit or any(
-                c["role"] != "executor" or c["group"] != "L1" or c["status"] != "ok"
-                for c in calls
-            ):
-                raise ValueError("bad first batch")
-            prefix = "".join(json.dumps(c, ensure_ascii=False) + "\n" for c in calls)
-            config["reused_initial_calls"] = stop
-        elif (
+        if (
             not calls
             or calls[-1]["status"] != "infrastructure_error"
             or calls[-1].get("http") not in (408, 429, 500, 502, 503, 504, None)

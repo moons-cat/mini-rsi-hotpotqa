@@ -4,6 +4,36 @@ import agent, main
 from data import D, load, norm, read, score
 
 
+def mock(role, p):
+    if role == "learner":
+        return json.dumps(
+            {
+                "skills": [
+                    dict(
+                        id="S001",
+                        name="MOCK",
+                        description="MOCK",
+                        instructions={
+                            k: (
+                                "KEEP"
+                                if p["library"] and k != "check"
+                                else "MOCK " + str(len(str(p["library"])))
+                            )
+                            for k in agent.PARTS
+                        },
+                    )
+                ]
+            }
+        )
+    if role == "selector":
+        return '{"skill_id":"S001"}'
+    return json.dumps(
+        dict(action="read", title=p["titles"][0])
+        if p["turn"] == 1
+        else dict(action="finish", answer="MOCK")
+    )
+
+
 def test_sample():
     seen = []
     out = D / "expanded"
@@ -92,8 +122,9 @@ def test_loop(tmp_path, monkeypatch):
     assert [r["group"] for r in rows[90:]] == [
         f"V{i}" for i in range(4) for _ in range(100)
     ]
-    main.figures(folder, load(folder / "metrics.json"))
-    assert (folder / "curve.png").stat().st_size > 1000
+    assert not (folder / "skills.json").exists()
+    assert not list(folder.glob("*.png"))
+
 
 
 def test_limit(tmp_path):
@@ -281,6 +312,8 @@ def test_retry_counts_and_replay(monkeypatch, tmp_path):
     (old / "calls.jsonl").write_text(
         "".join(json.dumps(a) + "\n" for a in c.calls[:2]), encoding="utf8"
     )
+    with pytest.raises(ValueError, match="protocol changed"):
+        agent.client(tmp_path, "run", 4, {"mode": "run"}, old)
     replay = agent.client(tmp_path, "run", 3, {"mode": "run"}, old)
     replay.id = replay.group = "fixture"
     replay("selector", {})
@@ -324,16 +357,17 @@ def test_archive_replay(tmp_path, monkeypatch):
 
     replay.calls = []
     monkeypatch.setattr(main, "client", lambda *args: replay)
-    monkeypatch.setattr(main, "figures", lambda *args: None)
     dst = main.run("run", 700, tmp_path)
     assert not list(dst.glob("*.md"))
+    assert not list(dst.glob("*.png"))
+    assert not (dst / "skills.json").exists()
     assert len(replay.calls) == len(logs)
     for name in (
         "records.jsonl",
         "metrics.json",
         "frozen.json",
         "paired.json",
-        "skills.json",
+        *(f"skills_v{i}.json" for i in range(4)),
         "update1.json",
         "update2.json",
         "update3.json",

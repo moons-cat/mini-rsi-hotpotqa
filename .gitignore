@@ -12,3 +12,4 @@ outputs/
 *.jsonl
 *.zip
 *.log
+/local/

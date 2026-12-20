@@ -54,7 +54,7 @@ python main.py --mode smoke --max-api-calls 20
 python main.py --mode run --rounds 3 --max-api-calls 2500
 ~~~
 
-Smoke 可选。正式命令独立从空库开始，完成 90 次学习任务和四组各 100 次独立评估。重新运行会消耗模型资源。原实验使用 1,721 次请求、572,331 tokens，温度为零，仍可能发生推理差异。新运行的指标、图表和报告位于 outputs/ 下的独立目录，另写 reports/technical_report.md。results/ 始终保留原实验结果。
+Smoke 可选。正式命令独立从空库开始，完成 90 次学习任务和四组各 100 次独立评估。重新运行会消耗模型资源。原实验使用 1,721 次请求、572,331 tokens，温度为零，仍可能发生推理差异。新运行的指标、图表和运行记录位于 outputs/ 下的独立目录。results/ 始终保留原实验结果。
 
 ## 方法与代码
 
@@ -63,4 +63,4 @@ Smoke 可选。正式命令独立从空库开始，完成 90 次学习任务和�
 - main.py 冻结全部版本后才测试，不使用测试反馈更新经验。V3 分别减 V0 和 V1，按两种题型配对 Bootstrap 10,000 次，种子 42，取 95% 百分位区间。EM 和完整覆盖另算双侧精确 McNemar，未做多重比较校正。
 - test_mini_rsi.py 检查输入隔离、预算、局部更新、证据评分、快照、统计和本地重放。
 
-本仓库为教学复现版，数据准备改用固定清单，内网地址改为环境配置，运行报告不依赖旧报告模板。数据来源为 [Yang 等，HotpotQA，2018](https://arxiv.org/abs/1809.09600)，数据遵循 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。
+本仓库为教学复现版，数据准备改用固定清单，内网地址改为环境配置。数据来源为 [Yang 等，HotpotQA，2018](https://arxiv.org/abs/1809.09600)，数据遵循 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。

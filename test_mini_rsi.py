@@ -95,14 +95,6 @@ def test_loop(tmp_path, monkeypatch):
     main.figures(folder, load(folder / "metrics.json"))
     assert (folder / "curve.png").stat().st_size > 1000
 
-    monkeypatch.setattr(main, "REPORT", tmp_path / "report.md")
-    main.REPORT.write_text("fixture", encoding="utf8")
-    grouped = {
-        k: [r for r in rows if r["group"] == k] for k in ["V0", "V1", "V2", "V3"]
-    }
-    main.report(folder, load(folder / "metrics.json"), grouped, {"mode": "mock"})
-    assert "V3" in main.REPORT.read_text(encoding="utf8")
-
 
 def test_limit(tmp_path):
     with pytest.raises(RuntimeError, match="budget_exhausted"):
@@ -332,9 +324,9 @@ def test_archive_replay(tmp_path, monkeypatch):
 
     replay.calls = []
     monkeypatch.setattr(main, "client", lambda *args: replay)
-    monkeypatch.setattr(main, "report", lambda *args: None)
     monkeypatch.setattr(main, "figures", lambda *args: None)
     dst = main.run("run", 700, tmp_path)
+    assert not list(dst.glob("*.md"))
     assert len(replay.calls) == len(logs)
     for name in (
         "records.jsonl",

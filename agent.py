@@ -334,6 +334,7 @@ def client(folder, mode, limit, config, resume=None):
         if (
             not calls
             or calls[-1]["status"] != "infrastructure_error"
+            or calls[-1].get("transient") is False
             or calls[-1].get("http") not in (408, 429, 500, 502, 503, 504, None)
         ):
             raise ValueError("not a transient error")
@@ -361,8 +362,7 @@ def client(folder, mode, limit, config, resume=None):
                 calls.append(prev)
                 if prev["status"] == "ok":
                     return prev["response"]
-            if prev.get("retry"):
-                raise RuntimeError("infrastructure_error")
+            # One explicit resume attempt, charged against the original budget.
             return attempt(role, p, True)
         try:
             return attempt(role, p, False)

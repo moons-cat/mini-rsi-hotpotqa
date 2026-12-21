@@ -322,6 +322,41 @@ def test_retry_counts_and_replay(monkeypatch, tmp_path):
     assert len(attempts) == 4 and replay.calls == c.calls
 
 
+def test_resume_after_failed_retry(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    monkeypatch.setenv("ALLOW_LOCAL_HTTP", "1")
+    monkeypatch.setenv("API_BASE_URL", "http://127.0.0.1:8000/v1")
+    monkeypatch.setenv("MODEL_NAME", "test")
+    monkeypatch.delenv("API_KEY", raising=False)
+    monkeypatch.setattr(agent.time, "sleep", lambda _: None)
+    ok = Mock(status_code=200)
+    ok.json.return_value = {"choices": [{"message": {"content": "ok"}}]}
+    send = Mock(side_effect=[Mock(status_code=502), Mock(status_code=502), ok])
+    monkeypatch.setattr(agent.requests.Session, "post", send)
+
+    old = tmp_path / "interrupted"
+    old.mkdir()
+    cfg = {"mode": "run"}
+    call = agent.client(old, "run", 3, cfg)
+    call.id = call.group = "fixture"
+    with pytest.raises(RuntimeError, match="infrastructure_error"):
+        call("selector", {})
+    assert [c["http"] for c in call.calls] == [502, 502]
+    cfg.update(error="infrastructure_error")
+    (old / "config.json").write_text(json.dumps(cfg), encoding="utf8")
+    original = (old / "calls.jsonl").read_bytes()
+
+    resumed = agent.client(tmp_path, "run", 3, {"mode": "run"}, old)
+    resumed.id = resumed.group = "fixture"
+    assert resumed("selector", {}) == "ok"
+    assert [c["http"] for c in resumed.calls] == [502, 502, 200]
+    assert (old / "calls.jsonl").read_bytes() == original
+    with pytest.raises(RuntimeError, match="budget_exhausted"):
+        resumed("selector", {})
+    assert send.call_count == 3
+
+
 def test_archive_replay(tmp_path, monkeypatch):
     """Replay the latest complete fresh run using recorded completions, never the API."""
     runs = [
